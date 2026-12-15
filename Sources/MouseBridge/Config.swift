@@ -16,7 +16,9 @@ struct BridgeConfig {
     static let defaultPort: UInt16 = 52888
 
     private static var defaults: UserDefaults {
-        return UserDefaults(suiteName: "local.mousebridge") ?? .standard
+        // A bundled app's standard defaults domain is its bundle identifier
+        // (local.mousebridge), the same domain written by `defaults write`.
+        return .standard
     }
 
     static func load() -> BridgeConfig {
