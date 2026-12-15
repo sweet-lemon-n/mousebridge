@@ -105,6 +105,8 @@ final class ClientController {
             guard let self, self.connID == id, self.connection === connection else { return }
             switch state {
             case .ready:
+                self.reconnectTimer?.invalidate()
+                self.reconnectTimer = nil
                 self.lastError = nil
                 self.statusMessage = "正在认证…"
                 self.send(Wire.hello(token: self.config.token))
@@ -113,6 +115,9 @@ final class ClientController {
             case .waiting(let error):
                 self.statusMessage = "等待 Mac mini：\(error.localizedDescription)"
                 self.notify()
+                // NWConnection can sit in .waiting forever after "connection refused".
+                // Recreate a fresh connection so the service starts working once Mac mini starts.
+                self.scheduleReconnect()
             case .failed(let error):
                 self.lostConnection("连接失败：\(error.localizedDescription)")
             case .cancelled:
