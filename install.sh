@@ -5,7 +5,8 @@ set -euo pipefail
 ROLE="${1:-}"
 HOST="${2:-192.168.110.195}"
 TOKEN="${3:-}"
-ZIP_URL="${MOUSEBRIDGE_ASSET_URL:-https://github.com/sweet-lemon-n/mousebridge/releases/latest/download/MouseBridge.zip}"
+ZIP_URL="${MOUSEBRIDGE_ASSET_URL:-}"
+RELEASE_TAG=""
 APP="/Applications/MouseBridge.app"
 TMP="$(mktemp -d /tmp/mousebridge-install.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
@@ -19,7 +20,18 @@ if [[ -z "$TOKEN" ]]; then
   exit 1
 fi
 
-echo "[1/5] 下载 MouseBridge…"
+if [[ -z "$ZIP_URL" ]]; then
+  API_URL="https://api.github.com/repos/sweet-lemon-n/mousebridge/releases/latest"
+  if API_JSON="$(curl -fsSL --max-time 30 -H 'User-Agent: MouseBridge' -H 'Cache-Control: no-cache' "$API_URL?x=$(date +%s)" 2>/dev/null)" \
+     && ZIP_URL="$(printf '%s' "$API_JSON" | plutil -extract assets.0.browser_download_url raw -o - - 2>/dev/null)"; then
+    RELEASE_TAG="$(printf '%s' "$API_JSON" | plutil -extract tag_name raw -o - - 2>/dev/null || true)"
+  else
+    echo "GitHub API 读取失败，回退到 latest/download 地址。"
+    ZIP_URL="https://github.com/sweet-lemon-n/mousebridge/releases/latest/download/MouseBridge.zip"
+  fi
+fi
+
+echo "[1/5] 下载 MouseBridge${RELEASE_TAG:+ $RELEASE_TAG}…"
 curl -fsSL --max-time 120 "$ZIP_URL" -o "$TMP/MouseBridge.zip"
 mkdir -p "$TMP/unpacked"
 ditto -x -k "$TMP/MouseBridge.zip" "$TMP/unpacked"
@@ -35,6 +47,7 @@ sleep 0.7
 rm -rf "$APP"
 cp -R "$TMP/unpacked/MouseBridge.app" "$APP"
 xattr -dr com.apple.quarantine "$APP" 2>/dev/null || true
+INSTALLED_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist" 2>/dev/null || echo '未知')"
 
 echo "[3/5] 写入配置…"
 defaults write local.mousebridge role -string "$ROLE"
@@ -81,5 +94,6 @@ echo "[5/5] 打开设置窗口…"
 open -a "$APP" || true
 echo
 echo "安装完成：$APP"
+echo "版本：$INSTALLED_VERSION"
 echo "角色：$ROLE    对端：$HOST    端口：52888"
 echo "请按「键鼠桥设置」窗口里的权限提示操作；完成后可以关闭设置窗口。"
