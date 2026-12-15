@@ -1,0 +1,8 @@
+.build/
+.swiftpm/
+dist/
+web/
+signing/
+token.txt
+*.xcuserstate
+.DS_Store
