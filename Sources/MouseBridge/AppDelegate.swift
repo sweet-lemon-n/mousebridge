@@ -17,11 +17,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // launchd may start us before "open -a" does; allow exactly one instance.
         let ownPID = ProcessInfo.processInfo.processIdentifier
         let identifier = Bundle.main.bundleIdentifier ?? "local.mousebridge"
-        if let other = NSRunningApplication.runningApplications(withBundleIdentifier: identifier)
-            .first(where: { $0.processIdentifier != ownPID }) {
-            other.activate(options: [.activateIgnoringOtherApps, .activateAllWindows])
-            DistributedNotificationCenter.default().post(name: showSettingsNotification, object: nil)
-            DispatchQueue.main.async { NSApp.terminate(nil) }
+        var candidates = NSRunningApplication.runningApplications(withBundleIdentifier: identifier)
+        if let selfApp = NSRunningApplication(processIdentifier: ownPID),
+           !candidates.contains(where: { $0.processIdentifier == ownPID }) {
+            candidates.append(selfApp)
+        }
+        if let winner = candidates.min(by: { lhs, rhs in
+            let lk = (lhs.launchDate ?? Date.distantFuture, lhs.processIdentifier)
+            let rk = (rhs.launchDate ?? Date.distantFuture, rhs.processIdentifier)
+            return lk < rk
+        }), winner.processIdentifier != ownPID {
+            winner.activate(options: [.activateIgnoringOtherApps, .activateAllWindows])
+            // Give the winning (usually launchd-started) process time to install its observer.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                DistributedNotificationCenter.default().post(name: self.showSettingsNotification, object: nil)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { NSApp.terminate(nil) }
             return
         }
         settingsObserver = DistributedNotificationCenter.default().addObserver(
