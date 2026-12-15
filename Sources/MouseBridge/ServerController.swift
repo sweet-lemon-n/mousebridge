@@ -76,7 +76,7 @@ final class ServerController {
             return
         }
         do {
-            let params = NWParameters.tcp
+            let params = bridgeTCPParameters()
             params.allowLocalEndpointReuse = true
             let newListener = try NWListener(using: params, on: port)
             newListener.newConnectionHandler = { [weak self] newConnection in

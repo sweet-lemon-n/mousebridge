@@ -28,6 +28,7 @@ final class ClientController {
     private var reconnectDelay: TimeInterval = 0.5
     private var lastPong = Date()
     private var ignoreMouseUntil = Date.distantPast
+    private var localAnchor = CGPoint.zero
 
     private var eventTap: CFMachPort?
     private var tapSource: CFRunLoopSource?
@@ -99,7 +100,7 @@ final class ClientController {
             notify()
             return
         }
-        let connection = NWConnection(host: NWEndpoint.Host(config.host), port: port, using: .tcp)
+        let connection = NWConnection(host: NWEndpoint.Host(config.host), port: port, using: bridgeTCPParameters())
         self.connection = connection
         connection.stateUpdateHandler = { [weak self] state in
             guard let self, self.connID == id, self.connection === connection else { return }
@@ -350,6 +351,7 @@ final class ClientController {
         }
         remoteActive = true
         ignoreMouseUntil = Date().addingTimeInterval(0.2)
+        localAnchor = event.location
         lastPong = Date()
         mbDebug("enter remote side=\(config.side.rawValue) fraction=\(fraction) loc=\(event.location) delta=\(event.getIntegerValueField(.mouseEventDeltaX)),\(event.getIntegerValueField(.mouseEventDeltaY))")
         send(Wire.enter(side: config.side, fraction: fraction))
@@ -392,8 +394,15 @@ final class ClientController {
     private func forwardMotion(_ event: CGEvent) {
         let dx = event.getIntegerValueField(.mouseEventDeltaX)
         let dy = event.getIntegerValueField(.mouseEventDeltaY)
-        if dx == 0 && dy == 0 { return }
-        send(Wire.move(dx: Int32(clamping: dx), dy: Int32(clamping: dy)))
+        if dx != 0 || dy != 0 {
+            send(Wire.move(dx: Int32(clamping: dx), dy: Int32(clamping: dy)))
+        }
+        // Deleting a mouse event in the tap stops application delivery, but the
+        // WindowServer may still move the physical cursor. Pin it back to the
+        // edge so the MacBook pointer does not wander around while it is remote.
+        if remoteActive {
+            CGWarpMouseCursorPosition(localAnchor)
+        }
     }
 
     // MARK: - Heartbeat / permissions
