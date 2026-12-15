@@ -1,4 +1,4 @@
-# 键鼠桥 MouseBridge 0.1.0
+# 键鼠桥 MouseBridge
 
 自研的 macOS 局域网跨屏键鼠共享工具。MacBook 作为控制端，捕获键盘、触控板和鼠标；Mac mini 作为被控端，在本地注入事件。默认把指针推到 MacBook 屏幕的**右边缘**进入 Mac mini。
 

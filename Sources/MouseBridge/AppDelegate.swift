@@ -9,9 +9,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var stateTimer: Timer?
     private var lastMenuSignature = ""
     private let updateManager = UpdateManager()
+    private var settingsObserver: NSObjectProtocol?
+    private let showSettingsNotification = Notification.Name("local.mousebridge.show-settings")
     private let launchedInBackground = CommandLine.arguments.contains("--background")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // launchd may start us before "open -a" does; allow exactly one instance.
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+        let identifier = Bundle.main.bundleIdentifier ?? "local.mousebridge"
+        if let other = NSRunningApplication.runningApplications(withBundleIdentifier: identifier)
+            .first(where: { $0.processIdentifier != ownPID }) {
+            other.activate(options: [.activateIgnoringOtherApps, .activateAllWindows])
+            DistributedNotificationCenter.default().post(name: showSettingsNotification, object: nil)
+            DispatchQueue.main.async { NSApp.terminate(nil) }
+            return
+        }
+        settingsObserver = DistributedNotificationCenter.default().addObserver(
+            forName: showSettingsNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.openSettings()
+        }
         NSApp.setActivationPolicy(.accessory)
         setupStatusItem()
         reloadControllers()
@@ -32,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         stateTimer?.invalidate()
+        if let settingsObserver { DistributedNotificationCenter.default().removeObserver(settingsObserver) }
         client?.shutdown()
         server?.shutdown()
     }

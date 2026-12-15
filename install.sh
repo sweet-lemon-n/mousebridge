@@ -76,7 +76,6 @@ PLIST
 plutil -lint "$AGENT" >/dev/null
 UID_NUM="$(id -u)"
 launchctl bootout "gui/$UID_NUM/local.mousebridge" >/dev/null 2>&1 || true
-launchctl bootstrap "gui/$UID_NUM" "$AGENT" >/dev/null 2>&1 || true
 
 echo "[5/5] 打开设置窗口…"
 open -a "$APP" || true
